@@ -1,0 +1,45 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pom compiler target: Java 17 (maven-compiler-plugin release 17); single-module assembly jar-with-dependencies.
+      # JDK 25 is required to compile against lmili-api (class file version 69),
+      # even though the pom bytecode target is lower.
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build with Maven
+        run: mvn -B -ntp -DskipTests -Dmaven.javadoc.skip=true package
+
+      - name: Remove pre-shade original jars
+        run: rm -f target/original-*.jar
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: target/minecraft-prometheus-exporter-*.jar
